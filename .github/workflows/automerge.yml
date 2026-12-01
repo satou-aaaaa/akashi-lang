@@ -1,0 +1,34 @@
+name: Auto merge
+
+# 検査（QA）がプルリクエストで ✅ になったら自動で squash マージする。中身と条件は共通部品 satou-aaaaa/shared-workflows。
+# ほかのゲームと同じ形（2026-12-01 satou さん「マージまで全部自動で」「自動マージの仕組み入れてもいい」）。
+# 検査のどれが後に終わっても判定し直す（先に終わった方の回は、ほかを待って止まり、後から再実行されないため。2026-10-31）。
+# workflow_run: https://docs.github.com/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#workflow_run
+# 止めたいときは PR を下書きにするか、ラベル「自動マージしない」を付ける。
+on:
+  workflow_run:
+    workflows: [QA, Secret scan]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  pages: write
+  checks: read     # require_checks で同じコミットの検査の結果を読む
+  actions: write   # dispatch: でワークフローを起こすのに要る
+
+jobs:
+  merge:
+    uses: satou-aaaaa/shared-workflows/.github/workflows/automerge.yml@main
+    with:
+      # Pages は main から公開（ブランチから公開）
+      pages_build: true
+      delete_branch: true
+      # 同じコミットで ✅ が要る検査
+      require_checks: |
+        qa / qa
+        scan / scan
+      recheck_main: false
+      # GITHUB_TOKEN のマージでは main の push でワークフローが動かないので、main で検査を起こす
+      # （https://docs.github.com/actions/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow#triggering-a-workflow-from-a-workflow）
+      dispatch: qa.yml secret-scan.yml
